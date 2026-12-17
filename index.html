@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gökbörü AI — 17–23 Aralık Görev Takip</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased m-0 p-0">
+  <div id="app" class="max-w-5xl mx-auto px-4 py-5 space-y-5 min-w-0">
+
+    <!-- Üst Çubuk -->
+    <header class="rounded-2xl bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 text-white p-5 shadow-md">
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold tracking-wider bg-sky-400 text-slate-950">GÖKBÖRÜ AI</span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-white/15 text-sky-100 border border-white/20 font-mono">17–23 Aralık 2026 · Sprint 1</span>
+            <span id="syncStatus" class="text-xs text-amber-300 font-medium">● Bağlanıyor...</span>
+          </div>
+          <h1 class="text-xl font-bold mt-2 tracking-tight text-white">Haftalık Görev Takip Paneli</h1>
+          <p class="text-xs text-sky-100/90 mt-1">
+            Başlangıç Toplantısı: <strong class="text-white">17 Aralık Perşembe 21:00</strong> &nbsp;·&nbsp; Sunum: <strong class="text-amber-300">23 Aralık Çarşamba</strong>
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="refreshBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white/15 text-white hover:bg-white/25 transition-colors cursor-pointer">
+            ↻ Yenile
+          </button>
+          <button id="toggleSummaryBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 hover:bg-amber-300 transition-colors cursor-pointer shadow">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span id="toggleSummaryLabel">Yapanlar / Ekip Özeti</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5 Üye Renkli Sekme Çubuğu -->
+      <div id="memberTabs" class="mt-4 pt-3.5 border-t border-white/15 flex items-center gap-2 overflow-x-auto pb-0.5"></div>
+    </header>
+
+    <!-- KPI Şeridi -->
+    <section id="kpiBar" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></section>
+
+    <!-- Ana Görünüm: Görevlerim -->
+    <main id="tasksView" class="space-y-5">
+      <section class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        <div class="px-4 py-3.5 border-b border-sky-100 bg-sky-50 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-sky-600"></span>
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">1. Ortak Zorunlu Hazırlık (Tüm Ekip)</h2>
+              <p class="text-xs text-slate-600">Kodlamaya geçmeden önce sırayla tamamla ve işaretle.</p>
+            </div>
+          </div>
+          <span id="commonProgressBadge" class="text-xs font-mono font-bold px-3 py-1 rounded-full bg-sky-600 text-white"></span>
+        </div>
+        <div id="commonTasksList" class="divide-y divide-slate-100"></div>
+      </section>
+
+      <section class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        <div id="personalHeader" class="px-4 py-3.5 border-b flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span id="personalDot" class="w-3 h-3 rounded-full"></span>
+            <div>
+              <h2 id="personalTitle" class="text-sm font-bold text-slate-900">2. Bireysel Görevler (17–23 Aralık)</h2>
+              <p id="personalSubtitle" class="text-xs text-slate-600"></p>
+            </div>
+          </div>
+          <span id="personalProgressBadge" class="text-xs font-mono font-bold px-3 py-1 rounded-full text-white"></span>
+        </div>
+        <div id="personalTasksList" class="divide-y divide-slate-100"></div>
+      </section>
+    </main>
+
+    <!-- İkinci Görünüm: Yapanlar / Ekip Durumu -->
+    <section id="summaryView" class="hidden space-y-5">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-sm">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Ekip İlerleme Özeti (Yapanlar / Bekleyenler)</h2>
+            <p class="text-xs text-slate-500">Her üyenin ortak hazırlık ve kendi bireysel görevlerindeki güncel durumu.</p>
+          </div>
+          <button id="backToTasksBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 cursor-pointer">Görevlerime Dön</button>
+        </div>
+        <div id="memberCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        <div class="px-4 py-3 border-b border-sky-100 bg-sky-50">
+          <h3 class="text-sm font-bold text-slate-900">Ortak Hazırlık Kontrol Matrisi</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50">
+                <th class="py-2.5 px-3 font-bold text-slate-700">Hazırlık Maddesi</th>
+                <th class="py-2.5 px-2 text-center font-bold text-blue-700">Enes</th>
+                <th class="py-2.5 px-2 text-center font-bold text-amber-700">Samet</th>
+                <th class="py-2.5 px-2 text-center font-bold text-emerald-700">Arda</th>
+                <th class="py-2.5 px-2 text-center font-bold text-violet-700">Merve</th>
+                <th class="py-2.5 px-2 text-center font-bold text-rose-700">Beyza</th>
+              </tr>
+            </thead>
+            <tbody id="commonMatrixBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        <div class="px-4 py-3 border-b border-indigo-100 bg-indigo-50">
+          <h3 class="text-sm font-bold text-slate-900">Kişi Bazlı 17–23 Aralık Görev Durumu</h3>
+        </div>
+        <div id="memberDetailList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <footer class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">
+      <span>Gökbörü AI · TEKNOFEST 2026 Havacılıkta Yapay Zeka · Tüm işaretler canlı kaydedilir.</span>
+      <span>İpucu: Tarayıcı adres çubuğundan "Uygulama olarak yükle" ile masaüstüne ekleyebilirsin.</span>
+    </footer>
+  </div>
+
+  <!-- Madde Bazlı Yapanlar Modalı -->
+  <div id="whoModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl">
+      <div class="h-1.5 w-full bg-gradient-to-r from-sky-500 to-blue-600"></div>
+      <div class="p-4 space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="text-xs text-blue-600 font-bold uppercase tracking-wide">Yapanlar / Bekleyenler</p>
+            <h3 id="whoModalTitle" class="text-sm font-bold text-slate-900 mt-0.5"></h3>
+          </div>
+          <button id="closeWhoModal" type="button" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">Kapat</button>
+        </div>
+        <div id="whoModalList" class="divide-y divide-slate-100 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbxubSwEXGWz75zZ_nbii8iRaIPh_WrldrTNi58xs7kywAcpvyaC-0LA4tdKTgWik7WSJw/exec";
+
+    const MEMBERS = [
+      { id: "Enes",  role: "Pipeline & Değerlendirme", branch: "feat/pipeline",    initial: "E", solid: "bg-blue-600",    soft: "bg-blue-50",    border: "border-blue-200",    text: "text-blue-700",    ring: "ring-blue-400" },
+      { id: "Samet", role: "Görev 1 · Nesne Tespiti",  branch: "feat/detection",   initial: "S", solid: "bg-amber-600",   soft: "bg-amber-50",   border: "border-amber-200",   text: "text-amber-700",   ring: "ring-amber-400" },
+      { id: "Arda",  role: "Görev 2 · Görsel Odometri",branch: "feat/odometry",    initial: "A", solid: "bg-emerald-600", soft: "bg-emerald-50", border: "border-emerald-200", text: "text-emerald-700", ring: "ring-emerald-400" },
+      { id: "Merve", role: "Görev 3 · Referans Eşleme",branch: "feat/matching",    initial: "M", solid: "bg-violet-600",  soft: "bg-violet-50",  border: "border-violet-200",  text: "text-violet-700",  ring: "ring-violet-400" },
+      { id: "Beyza", role: "Yerel Test Simülatörü",    branch: "feat/mock-server", initial: "B", solid: "bg-rose-600",    soft: "bg-rose-50",    border: "border-rose-200",    text: "text-rose-700",    ring: "ring-rose-400" }
+    ];
+
+    const COMMON_TASKS = [
+      { id: "c1", title: "İnteraktif Eğitim 1 — Repo Kod Röntgeni izlendi", meta: "Drive > 02_Ekip_Rehberleri > İnteraktif Eğitim Uygulamaları" },
+      { id: "c2", title: "İnteraktif Eğitim 2 — GitHub & GitHub Desktop Rehberi izlendi", meta: "Drive > 02_Ekip_Rehberleri > İnteraktif Eğitim Uygulamaları" },
+      { id: "c3", title: "GitHub Desktop: Kendi dalında Fetch origin → Update from main yapıldı", meta: "AGENTS.md ve güncel kurallar alındı (main'de çalışılmaz)" },
+      { id: "c4", title: "venv aktif edildi, Python 3.13.x ve mock_server.server doğrulandı", meta: "Samet ek olarak CUDA: True doğruladı" },
+      { id: "c5", title: "Yerelde data/2024/Oturum3/frames/ kuruldu, GitHub Desktop Changes boş", meta: "TUYZ_Oturum_3.zip açıldı; .gitignore klasörü gizliyor" },
+      { id: "c6", title: "AGENTS.md çalışılacak yapay zekaya Öğretmen Modu ile tanıtıldı", meta: "Claude / Gemini / ChatGPT / Cursor başlangıç mesajı ile kuruldu" }
+    ];
+
+    const PERSONAL_TASKS = {
+      Enes: [
+        { id: "e1", title: "PR #15 (AGENTS.md, README.md, .gitignore) main'e birleştirildi", meta: "Tüm ekip Update from main ile alabilir" },
+        { id: "e2", title: "Alperen Hoca'ya GitHub (PRIVATE) ve yalnızca ortak Drive erişimi verildi", meta: "Gokboru_Kaptan_Ozel paylaşılmaz" },
+        { id: "e3", title: "TUYZ_Oturum_3'ten 3–4 nesne kırpılıp 5'li referans paketi Drive'a eklendi", meta: "reference_1..5.webp (4'ü var, 1'i yok)" },
+        { id: "e4", title: "tools/evaluate/ altında Öklid konum hatası + IoU/mAP temel ölçüm kodu hazırlandı", meta: "23 Aralık sunumunda canlı çıktı" }
+      ],
+      Samet: [
+        { id: "s1", title: "2021 Video1 (3.600 kare + 3.600 XML) data/2021/Video1/ içine açılıp YOLO formatına çevrildi", meta: "%80 eğitim / %20 doğrulama + data.yaml" },
+        { id: "s2", title: "RTX 4060 GPU üzerinde YOLOv8 (yolov8n veya yolov8s) eğitimi tamamlandı", meta: "Yalnızca 4 sınıf: Tasit, Insan, UAP, UAI" },
+        { id: "s3", title: "best.pt Drive 02_Model_Agirliklari'na tarihli adla yüklendi + Model Kayıtları'na işlendi", meta: "Yerelde weights/gokboru_v1.pt olarak kopyalandı (Git'e eklenmez)" },
+        { id: "s4", title: "Hiç görmediği data/2024/Oturum3/frames/ üzerinden 5 örnek kutulu görsel hazırlandı", meta: "23 Aralık sunumu + mAP grafiği" }
+      ],
+      Arda: [
+        { id: "a1", title: "translation.csv ve üst klasörden Kalibrasyon_Parametreleri.txt indirildi ve incelendi", meta: "data/2024/Oturum3/ içine yerleştirildi" },
+        { id: "a2", title: "Ardışık Oturum 3 karelerinde Lucas-Kanade optik akış ile (dx, dy) hesaplandı", meta: "goodFeaturesToTrack + calcOpticalFlowPyrLK + np.median" },
+        { id: "a3", title: "2–3 örnek karede hareket okları (arrowedLine) çizdirilip sunuma hazırlandı", meta: "23 Aralık sunum çıktısı" }
+      ],
+      Merve: [
+        { id: "m1", title: "data/2024/Oturum3/references/ klasörü kuruldu ve referanslar yerleştirildi", meta: "reference_1..5.webp" },
+        { id: "m2", title: "OpenCV ORB + BFMatcher (Lowe's ratio 0.75) çalıştırılıp var/yok eşleşme sayısı kıyaslandı", meta: "Karede varken vs yokken iyi eşleşme farkı" },
+        { id: "m3", title: "cv2.drawMatches ile 2–3 örnek eşleşme görseli kaydedilip sunuma hazırlandı", meta: "23 Aralık sunum çıktısı" }
+      ],
+      Beyza: [
+        { id: "b1", title: "pathlib.Path + cv2.imread ile data/2024/Oturum3/frames/ ilk 20–30 kare okundu", meta: "Mutlak yol yok, frame is None korumalı" },
+        { id: "b2", title: "logging ile kare adı/boyut (frame.shape) ve eksik klasör uyarısı doğrulandı", meta: "23 Aralık canlı terminal çıktısı" }
+      ]
+    };
+
+    let flatState = {};
+    let currentUser = localStorage.getItem("gokboru_selected_user") || "Enes";
+    let showSummary = false;
+
+    function setSyncStatus(text, tone) {
+      const el = document.getElementById("syncStatus");
+      el.textContent = text;
+      const cls = tone === "ok" ? "text-emerald-300" : tone === "err" ? "text-rose-300" : "text-amber-300";
+      el.className = "text-xs font-medium " + cls;
+    }
+
+    function nowStamp() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function commonKey(memberId, taskId) { return `common:${memberId}:${taskId}`; }
+    function personalKey(taskId) { return `personal:${taskId}`; }
+    function isDone(key) { return Boolean(flatState[key]?.done); }
+    function getTs(key) { return flatState[key]?.ts || ""; }
+
+    async function syncFromServer() {
+      setSyncStatus("● Yenileniyor...", "busy");
+      try {
+        const res = await fetch(`${API_URL}?action=get&_=${Date.now()}`);
+        const data = await res.json();
+        flatState = data || {};
+        setSyncStatus("● Canlı bağlı", "ok");
+        render();
+      } catch (e) {
+        setSyncStatus("● API bekleniyor (Kod.gs güncellenmeli)", "err");
+      }
+    }
+
+    async function updateTask(key) {
+      const nextDone = !isDone(key);
+      const ts = nextDone ? nowStamp() : "";
+      flatState[key] = { done: nextDone, ts: ts };
+      render();
+      setSyncStatus("● Kaydediliyor...", "busy");
+      try {
+        const url = `${API_URL}?action=set&key=${encodeURIComponent(key)}&done=${nextDone ? "1" : "0"}&ts=${encodeURIComponent(ts)}&_=${Date.now()}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        flatState = data || flatState;
+        setSyncStatus("● Kaydedildi", "ok");
+        render();
+      } catch (e) {
+        setSyncStatus("● Kayıt hatası!", "err");
+      }
+    }
+
+    function getMemberStats(memberId) {
+      const cDone = COMMON_TASKS.filter(t => isDone(commonKey(memberId, t.id))).length;
+      const pList = PERSONAL_TASKS[memberId] || [];
+      const pDone = pList.filter(t => isDone(personalKey(t.id))).length;
+      const total = COMMON_TASKS.length + pList.length;
+      const done = cDone + pDone;
+      return { cDone, cTotal: COMMON_TASKS.length, pDone, pTotal: pList.length, done, total, pct: Math.round((done / total) * 100) };
+    }
+
+    function openWhoModal(task) {
+      const modal = document.getElementById("whoModal");
+      document.getElementById("whoModalTitle").textContent = task.title;
+      document.getElementById("whoModalList").innerHTML = MEMBERS.map(m => {
+        const k = commonKey(m.id, task.id);
+        const done = isDone(k);
+        return `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold text-white ${m.solid}">${m.initial}</span>
+              <div><span class="font-bold text-slate-800">${m.id}</span> <span class="text-slate-500 ml-1">${m.role}</span></div>
+            </div>
+            ${done
+              ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-semibold bg-emerald-100 text-emerald-700">✓ ${getTs(k) || "Yaptı"}</span>`
+              : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">Bekliyor</span>`
+            }
+          </div>`;
+      }).join("");
+      modal.classList.remove("hidden");
+    }
+
+    function renderMemberTabs() {
+      document.getElementById("memberTabs").innerHTML = MEMBERS.map(m => {
+        const active = !showSummary && m.id === currentUser;
+        const s = getMemberStats(m.id);
+        return `
+          <button type="button" data-tab="${m.id}" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+            active ? "bg-white text-slate-900 shadow ring-2 " + m.ring : "bg-white/10 text-sky-100 hover:bg-white/20"
+          }">
+            <span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-xs font-bold text-white ${m.solid}">${m.initial}</span>
+            <span>${m.id}</span>
+            <span class="font-mono text-xs px-1.5 py-0.5 rounded ${active ? "bg-slate-100 text-slate-700" : "bg-white/15 text-white"}">${s.done}/${s.total}</span>
+          </button>`;
+      }).join("");
+
+      document.querySelectorAll("button[data-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentUser = btn.dataset.tab;
+          localStorage.setItem("gokboru_selected_user", currentUser);
+          showSummary = false;
+          render();
+        });
+      });
+    }
+
+    function renderKPIs() {
+      let cDoneAll = 0, pDoneAll = 0, pTotalAll = 0;
+      MEMBERS.forEach(m => {
+        const s = getMemberStats(m.id);
+        cDoneAll += s.cDone; pDoneAll += s.pDone; pTotalAll += s.pTotal;
+      });
+      const cTotalAll = COMMON_TASKS.length * MEMBERS.length;
+      const grandTotal = cTotalAll + pTotalAll;
+      const grandDone = cDoneAll + pDoneAll;
+      const grandPct = Math.round((grandDone / grandTotal) * 100);
+
+      const cards = [
+        { label: "Genel İlerleme", value: `%${grandPct}`, sub: `${grandDone} / ${grandTotal} madde`, bg: "bg-blue-50 border-blue-200", val: "text-blue-700", bar: grandPct },
+        { label: "Ortak Hazırlık", value: `${cDoneAll} / ${cTotalAll}`, sub: "5 kişi × 6 adım", bg: "bg-emerald-50 border-emerald-200", val: "text-emerald-700" },
+        { label: "Bireysel Görevler", value: `${pDoneAll} / ${pTotalAll}`, sub: "17–23 Aralık hedefleri", bg: "bg-indigo-50 border-indigo-200", val: "text-indigo-700" },
+        { label: "Sunum Toplantısı", value: "23 Aralık", sub: "Çarşamba · Canlı gösterim", bg: "bg-amber-50 border-amber-200", val: "text-amber-700" }
+      ];
+
+      document.getElementById("kpiBar").innerHTML = cards.map(c => `
+        <div class="rounded-2xl border ${c.bg} p-3.5 shadow-xs">
+          <div class="text-xs font-semibold text-slate-600">${c.label}</div>
+          <div class="text-xl font-bold font-mono mt-1 ${c.val}">${c.value}</div>
+          <div class="text-xs text-slate-500 mt-0.5">${c.sub}</div>
+          ${c.bar !== undefined ? `<div class="w-full h-2 rounded-full bg-blue-200/70 mt-2 overflow-hidden"><div class="h-full bg-blue-600 rounded-full transition-all" style="width:${c.bar}%"></div></div>` : ""}
+        </div>`).join("");
+    }
+
+    function renderTasksView() {
+      const mInfo = MEMBERS.find(m => m.id === currentUser);
+      const stats = getMemberStats(currentUser);
+      document.getElementById("commonProgressBadge").textContent = `${currentUser}: ${stats.cDone}/${stats.cTotal}`;
+
+      document.getElementById("personalHeader").className = `px-4 py-3.5 border-b ${mInfo.soft} ${mInfo.border} flex flex-wrap items-center justify-between gap-2`;
+      document.getElementById("personalDot").className = `w-3 h-3 rounded-full ${mInfo.solid}`;
+      document.getElementById("personalTitle").textContent = `2. ${currentUser} — 17–23 Aralık Görevleri`;
+      document.getElementById("personalSubtitle").textContent = `${mInfo.role} · Dal: ${mInfo.branch}`;
+
+      const pBadge = document.getElementById("personalProgressBadge");
+      pBadge.className = `text-xs font-mono font-bold px-3 py-1 rounded-full text-white ${mInfo.solid}`;
+      pBadge.textContent = `${stats.pDone}/${stats.pTotal} tamamlandı`;
+
+      document.getElementById("commonTasksList").innerHTML = COMMON_TASKS.map(t => {
+        const k = commonKey(currentUser, t.id);
+        const done = isDone(k);
+        const doneCount = MEMBERS.filter(m => isDone(commonKey(m.id, t.id))).length;
+        const ts = getTs(k);
+        const badges = MEMBERS.map(m => {
+          const d = isDone(commonKey(m.id, t.id));
+          return `<span title="${m.id}: ${d ? "Tamamladı" : "Bekliyor"}" class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold ${d ? `${m.solid} text-white` : "bg-slate-100 border border-slate-200 text-slate-400"}">${m.initial}</span>`;
+        }).join("");
+        return `
+          <div class="px-4 py-3.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-l-4 ${done ? "border-l-emerald-500 bg-emerald-50/70" : "border-l-transparent hover:bg-slate-50"}">
+            <label class="flex items-start gap-3 cursor-pointer min-w-0 flex-1">
+              <input type="checkbox" ${done ? "checked" : ""} data-key="${k}" class="mt-0.5 w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0" />
+              <div class="min-w-0">
+                <div class="text-sm ${done ? "line-through text-slate-400" : "font-semibold text-slate-800"}">${t.title}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${t.meta}${ts ? ` · <span class="text-emerald-700 font-semibold">✓ ${ts}</span>` : ""}</div>
+              </div>
+            </label>
+            <div class="flex items-center gap-2 pl-7 sm:pl-0 shrink-0">
+              <div class="flex items-center gap-1">${badges}</div>
+              <button type="button" data-who="${t.id}" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 hover:bg-sky-200 cursor-pointer whitespace-nowrap">Yapanlar (${doneCount}/5)</button>
+            </div>
+          </div>`;
+      }).join("");
+
+      const pList = PERSONAL_TASKS[currentUser] || [];
+      document.getElementById("personalTasksList").innerHTML = pList.map(t => {
+        const k = personalKey(t.id);
+        const done = isDone(k);
+        const ts = getTs(k);
+        return `
+          <div class="px-4 py-3.5 flex items-start justify-between gap-3 border-l-4 ${done ? "border-l-emerald-500 bg-emerald-50/70" : "border-l-transparent hover:bg-slate-50"}">
+            <label class="flex items-start gap-3 cursor-pointer min-w-0 flex-1">
+              <input type="checkbox" ${done ? "checked" : ""} data-key="${k}" class="mt-0.5 w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0" />
+              <div class="min-w-0">
+                <div class="text-sm ${done ? "line-through text-slate-400" : "font-semibold text-slate-800"}">${t.title}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${t.meta}${ts ? ` · <span class="text-emerald-700 font-semibold">✓ ${ts}</span>` : ""}</div>
+              </div>
+            </label>
+            <span class="text-xs px-2.5 py-1 rounded-full shrink-0 font-bold ${done ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}">${done ? "✓ Tamamlandı" : "Bekliyor"}</span>
+          </div>`;
+      }).join("");
+
+      document.querySelectorAll("input[data-key]").forEach(el => {
+        el.addEventListener("change", () => updateTask(el.dataset.key));
+      });
+      document.querySelectorAll("button[data-who]").forEach(el => {
+        el.addEventListener("click", () => {
+          const task = COMMON_TASKS.find(x => x.id === el.dataset.who);
+          if (task) openWhoModal(task);
+        });
+      });
+    }
+
+    function renderSummaryView() {
+      document.getElementById("memberCardsGrid").innerHTML = MEMBERS.map(m => {
+        const s = getMemberStats(m.id);
+        return `
+          <div class="rounded-xl border ${m.border} ${m.soft} p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold text-white ${m.solid}">${m.initial}</span>
+                <span class="font-bold text-sm text-slate-900">${m.id}</span>
+              </div>
+              <span class="text-xs font-mono font-bold ${m.text}">${s.done}/${s.total}</span>
+            </div>
+            <div class="text-xs text-slate-600 truncate">${m.role}</div>
+            <div class="w-full h-2 rounded-full bg-white overflow-hidden border border-slate-200/70">
+              <div class="h-full ${m.solid} rounded-full transition-all" style="width:${s.pct}%"></div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-slate-600 font-medium">
+              <span>Ortak: ${s.cDone}/${s.cTotal}</span>
+              <span>Görev: ${s.pDone}/${s.pTotal}</span>
+            </div>
+          </div>`;
+      }).join("");
+
+      document.getElementById("commonMatrixBody").innerHTML = COMMON_TASKS.map(t => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-medium text-slate-800">${t.title}</td>
+          ${MEMBERS.map(m => {
+            const d = isDone(commonKey(m.id, t.id));
+            return `<td class="py-2.5 px-2 text-center">${d
+              ? `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 font-bold">✓</span>`
+              : `<span class="text-slate-300 font-bold">—</span>`
+            }</td>`;
+          }).join("")}
+        </tr>`).join("");
+
+      document.getElementById("memberDetailList").innerHTML = MEMBERS.map(m => {
+        const pList = PERSONAL_TASKS[m.id] || [];
+        const s = getMemberStats(m.id);
+        return `
+          <div class="p-4 space-y-2">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold text-white ${m.solid}">${m.initial}</span>
+                <span class="font-bold text-sm text-slate-900">${m.id}</span>
+                <span class="text-xs text-slate-500">${m.role} · <code class="bg-slate-100 px-1.5 py-0.5 rounded">${m.branch}</code></span>
+              </div>
+              <span class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full text-white ${m.solid}">${s.pDone}/${s.pTotal} bireysel görev</span>
+            </div>
+            <div class="space-y-1.5">
+              ${pList.map(t => {
+                const k = personalKey(t.id);
+                const d = isDone(k);
+                return `
+                  <div class="flex items-center justify-between gap-2 text-xs py-2 px-3 rounded-lg border ${d ? "bg-emerald-50 border-emerald-200" : "bg-slate-50 border-slate-200"}">
+                    <span class="${d ? "line-through text-slate-500" : "text-slate-800 font-medium"}">${t.title}</span>
+                    <span class="shrink-0 font-bold ${d ? "text-emerald-700" : "text-amber-700"}">${d ? `✓ Tamamlandı (${getTs(k)})` : "Bekliyor"}</span>
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function render() {
+      renderMemberTabs();
+      renderKPIs();
+      const tasksView = document.getElementById("tasksView");
+      const summaryView = document.getElementById("summaryView");
+      const btnLabel = document.getElementById("toggleSummaryLabel");
+      if (showSummary) {
+        tasksView.classList.add("hidden");
+        summaryView.classList.remove("hidden");
+        btnLabel.textContent = "Görevlerime Dön";
+        renderSummaryView();
+      } else {
+        summaryView.classList.add("hidden");
+        tasksView.classList.remove("hidden");
+        btnLabel.textContent = "Yapanlar / Ekip Özeti";
+        renderTasksView();
+      }
+    }
+
+    document.getElementById("toggleSummaryBtn").addEventListener("click", () => { showSummary = !showSummary; render(); });
+    document.getElementById("backToTasksBtn").addEventListener("click", () => { showSummary = false; render(); });
+    document.getElementById("refreshBtn").addEventListener("click", syncFromServer);
+    document.getElementById("closeWhoModal").addEventListener("click", () => document.getElementById("whoModal").classList.add("hidden"));
+    document.getElementById("whoModal").addEventListener("click", (e) => { if (e.target.id === "whoModal") e.currentTarget.classList.add("hidden"); });
+
+    render();
+    syncFromServer();
+    setInterval(syncFromServer, 20000);
+  </script>
+</body>
+</html>
