@@ -23,7 +23,7 @@
           </div>
           <h1 class="text-xl font-bold mt-2 tracking-tight text-white">Haftalık Görev Takip Paneli</h1>
           <p class="text-xs text-sky-100/90 mt-1">
-            Başlangıç Toplantısı: <strong class="text-white">17 Aralık Perşembe 21:00</strong> &nbsp;·&nbsp; Sunum: <strong class="text-amber-300">23 Aralık Çarşamba</strong>
+            Başlangıç Toplantısı: <strong class="text-white">18 Aralık Cuma 11:30</strong> &nbsp;·&nbsp; Sunum: <strong class="text-amber-300">23 Aralık Çarşamba</strong>
           </p>
         </div>
 
@@ -41,6 +41,15 @@
       <!-- 5 Üye Renkli Sekme Çubuğu -->
       <div id="memberTabs" class="mt-4 pt-3.5 border-t border-white/15 flex items-center gap-2 overflow-x-auto pb-0.5"></div>
     </header>
+
+    <!-- Kayıt Hatası Uyarı Bandı -->
+    <div id="errorBanner" class="hidden rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+      <div class="min-w-0">
+        <strong class="font-bold">Kayıt sunucusuna ulaşılamadı:</strong>
+        <span id="errorBannerMsg" class="ml-1"></span>
+      </div>
+      <button id="retryPendingBtn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 cursor-pointer shrink-0">Tekrar Dene</button>
+    </div>
 
     <!-- KPI Şeridi -->
     <section id="kpiBar" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></section>
@@ -193,6 +202,16 @@
     let flatState = {};
     let currentUser = localStorage.getItem("gokboru_selected_user") || "Enes";
     let showSummary = false;
+    const pendingChanges = new Map();
+    let isFlushing = false;
+
+    const FETCH_OPTS = {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
+      redirect: "follow",
+      cache: "no-store"
+    };
 
     function setSyncStatus(text, tone) {
       const el = document.getElementById("syncStatus");
@@ -201,46 +220,147 @@
       el.className = "text-xs font-medium " + cls;
     }
 
+    function showErrorBanner(msg) {
+      const banner = document.getElementById("errorBanner");
+      const msgEl = document.getElementById("errorBannerMsg");
+      if (!msg) {
+        banner.classList.add("hidden");
+        msgEl.textContent = "";
+        return;
+      }
+      msgEl.textContent = msg;
+      banner.classList.remove("hidden");
+    }
+
     function nowStamp() {
       const d = new Date();
       const pad = (n) => String(n).padStart(2, "0");
       return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
+    function formatTs(raw) {
+      if (!raw) return "";
+      const s = String(raw).trim();
+      if (/^\d{2}\.\d{2}\s+\d{2}:\d{2}$/.test(s)) return s;
+      const d = new Date(s);
+      if (!Number.isNaN(d.getTime())) {
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+      return s;
+    }
+
     function commonKey(memberId, taskId) { return `common:${memberId}:${taskId}`; }
     function personalKey(taskId) { return `personal:${taskId}`; }
     function isDone(key) { return Boolean(flatState[key]?.done); }
-    function getTs(key) { return flatState[key]?.ts || ""; }
+    function getTs(key) { return formatTs(flatState[key]?.ts || ""); }
 
-    async function syncFromServer() {
-      setSyncStatus("● Yenileniyor...", "busy");
+    function applyServerState(serverData) {
+      const merged = Object.assign({}, serverData || {});
+      for (const [k, v] of pendingChanges.entries()) {
+        merged[k] = v;
+      }
+      flatState = merged;
+    }
+
+    async function fetchApiJson(url) {
+      const res = await fetch(url, FETCH_OPTS);
+      if (!res.ok) {
+        throw new Error(`Sunucu yanıtı HTTP ${res.status}`);
+      }
+      const text = await res.text();
       try {
-        const res = await fetch(`${API_URL}?action=get&_=${Date.now()}`);
-        const data = await res.json();
-        flatState = data || {};
-        setSyncStatus("● Canlı bağlı", "ok");
-        render();
-      } catch (e) {
-        setSyncStatus("● API bekleniyor (Kod.gs güncellenmeli)", "err");
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === "object" && parsed.error) {
+          throw new Error(String(parsed.error));
+        }
+        return parsed;
+      } catch (err) {
+        if (err instanceof SyntaxError) {
+          throw new Error("Sunucudan geçersiz yanıt döndü (yetki veya ağ engeli).");
+        }
+        throw err;
       }
     }
 
-    async function updateTask(key) {
-      const nextDone = !isDone(key);
-      const ts = nextDone ? nowStamp() : "";
-      flatState[key] = { done: nextDone, ts: ts };
-      render();
-      setSyncStatus("● Kaydediliyor...", "busy");
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function syncFromServer(manual = false) {
+      if (isFlushing || pendingChanges.size > 0) {
+        if (manual && !isFlushing) {
+          await flushPendingQueue();
+        }
+        return;
+      }
+      setSyncStatus("● Yenileniyor...", "busy");
       try {
-        const url = `${API_URL}?action=set&key=${encodeURIComponent(key)}&done=${nextDone ? "1" : "0"}&ts=${encodeURIComponent(ts)}&_=${Date.now()}`;
-        const res = await fetch(url);
-        const data = await res.json();
-        flatState = data || flatState;
-        setSyncStatus("● Kaydedildi", "ok");
+        const data = await fetchApiJson(`${API_URL}?action=get&_=${Date.now()}`);
+        applyServerState(data);
+        showErrorBanner("");
+        setSyncStatus("● Canlı bağlı", "ok");
         render();
       } catch (e) {
-        setSyncStatus("● Kayıt hatası!", "err");
+        setSyncStatus("● Bağlantı hatası", "err");
+        showErrorBanner(e?.message || "Ağ hatası oluştu.");
       }
+    }
+
+    async function flushPendingQueue() {
+      if (isFlushing) return;
+      isFlushing = true;
+      try {
+        while (pendingChanges.size > 0) {
+          const [key, desired] = pendingChanges.entries().next().value;
+          setSyncStatus(`● Kaydediliyor... (${pendingChanges.size})`, "busy");
+
+          const url = `${API_URL}?action=set&key=${encodeURIComponent(key)}&done=${desired.done ? "1" : "0"}&ts=${encodeURIComponent(desired.ts)}&_=${Date.now()}`;
+          let savedData = null;
+          let lastErr = null;
+
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              savedData = await fetchApiJson(url);
+              lastErr = null;
+              break;
+            } catch (err) {
+              lastErr = err;
+              if (attempt < 2) {
+                await sleep(attempt === 0 ? 800 : 1800);
+              }
+            }
+          }
+
+          if (lastErr) {
+            setSyncStatus("● Kayıt hatası!", "err");
+            showErrorBanner(`${lastErr.message || "Ağ hatası"} — Tiklerin ekranda korundu, tekrar deneyebilirsin.`);
+            return;
+          }
+
+          const latest = pendingChanges.get(key);
+          if (latest && latest.done === desired.done && latest.ts === desired.ts) {
+            pendingChanges.delete(key);
+          }
+
+          applyServerState(savedData);
+          showErrorBanner("");
+          render();
+        }
+        setSyncStatus("● Kaydedildi", "ok");
+      } finally {
+        isFlushing = false;
+      }
+    }
+
+    function updateTask(key) {
+      const nextDone = !isDone(key);
+      const ts = nextDone ? nowStamp() : "";
+      const nextVal = { done: nextDone, ts: ts };
+      flatState[key] = nextVal;
+      pendingChanges.set(key, nextVal);
+      render();
+      flushPendingQueue();
     }
 
     function getMemberStats(memberId) {
@@ -476,13 +596,20 @@
 
     document.getElementById("toggleSummaryBtn").addEventListener("click", () => { showSummary = !showSummary; render(); });
     document.getElementById("backToTasksBtn").addEventListener("click", () => { showSummary = false; render(); });
-    document.getElementById("refreshBtn").addEventListener("click", syncFromServer);
+    document.getElementById("refreshBtn").addEventListener("click", () => syncFromServer(true));
+    document.getElementById("retryPendingBtn").addEventListener("click", () => {
+      if (pendingChanges.size > 0) {
+        flushPendingQueue();
+      } else {
+        syncFromServer(true);
+      }
+    });
     document.getElementById("closeWhoModal").addEventListener("click", () => document.getElementById("whoModal").classList.add("hidden"));
     document.getElementById("whoModal").addEventListener("click", (e) => { if (e.target.id === "whoModal") e.currentTarget.classList.add("hidden"); });
 
     render();
     syncFromServer();
-    setInterval(syncFromServer, 20000);
+    setInterval(() => syncFromServer(false), 20000);
   </script>
 </body>
 </html>
